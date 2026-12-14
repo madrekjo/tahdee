@@ -1,44 +1,46 @@
-import { db } from '../lib/db.js';
+import { db, dialect } from '../lib/db.js';
 import { hashPassword } from '../lib/auth.js';
 
 // حسابات تجريبية للتجربة السريعة (اختياري)
 const demoUsers = [
-  { username: 'sara', displayName: 'سارة', password: '123456' },
-  { username: 'omar', displayName: 'عمر', password: '123456' },
-  { username: 'layan', displayName: 'ليان', password: '123456' },
+  { username: 'sara', displayName: 'سارة', email: 'sara@tahdee.app', password: '123456' },
+  { username: 'omar', displayName: 'عمر', email: 'omar@tahdee.app', password: '123456' },
+  { username: 'layan', displayName: 'ليان', email: 'layan@tahdee.app', password: '123456' },
 ];
 
 const ids = {};
 for (const u of demoUsers) {
-  const existing = db.prepare('SELECT * FROM users WHERE username = ?').get(u.username);
+  const existing = await db.get('SELECT * FROM users WHERE lower(username) = lower(?)', [u.username]);
   if (existing) {
     ids[u.username] = Number(existing.id);
+    if (!existing.email) await db.run('UPDATE users SET email = ? WHERE id = ?', [u.email, existing.id]);
     console.log(`- ${u.username} موجود من قبل`);
     continue;
   }
-  const info = db
-    .prepare('INSERT INTO users (username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?)')
-    .run(u.username, u.displayName, hashPassword(u.password), Date.now());
-  ids[u.username] = Number(info.lastInsertRowid);
-  console.log(`+ أنشأت المستخدم ${u.username} (كلمة المرور: ${u.password})`);
+  const info = await db.run(
+    'INSERT INTO users (username, display_name, password_hash, created_at, email) VALUES (?, ?, ?, ?, ?) RETURNING id',
+    [u.username, u.displayName, hashPassword(u.password), Date.now(), u.email]
+  );
+  ids[u.username] = info.lastInsertRowid;
+  console.log(`+ أنشأت المستخدم ${u.username} (${u.email} / ${u.password})`);
 }
 
-function befriend(a, b, status = 'accepted') {
-  const existing = db
-    .prepare(
-      `SELECT * FROM friendships WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)`
-    )
-    .get(ids[a], ids[b], ids[b], ids[a]);
+async function befriend(a, b, status = 'accepted') {
+  const existing = await db.get(
+    `SELECT * FROM friendships WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)`,
+    [ids[a], ids[b], ids[b], ids[a]]
+  );
   if (existing) return;
-  db.prepare('INSERT INTO friendships (requester_id, addressee_id, status, created_at) VALUES (?, ?, ?, ?)').run(
+  await db.run('INSERT INTO friendships (requester_id, addressee_id, status, created_at) VALUES (?, ?, ?, ?)', [
     ids[a],
     ids[b],
     status,
-    Date.now()
-  );
+    Date.now(),
+  ]);
 }
 
-befriend('sara', 'omar', 'accepted');
-befriend('layan', 'sara', 'pending');
+await befriend('sara', 'omar', 'accepted');
+await befriend('layan', 'sara', 'pending');
 
-console.log('تم تجهيز البيانات التجريبية ✅');
+console.log(`تم تجهيز البيانات التجريبية ✅ (${dialect})`);
+await db.close();

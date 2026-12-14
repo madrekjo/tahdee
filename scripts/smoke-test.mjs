@@ -56,8 +56,8 @@ console.log('— السيرفر شغّال —');
 const sara = client('سارة');
 const omar = client('عمر');
 
-let r = await sara.api('/auth/login', { method: 'POST', body: { username: 'sara', password: '123456' } });
-check('تسجيل دخول سارة', r.status === 200 && r.data.user.username === 'sara');
+let r = await sara.api('/auth/login', { method: 'POST', body: { identifier: 'sara@tahdee.app', password: '123456' } });
+check('تسجيل دخول بالإيميل', r.status === 200 && r.data.user.email === 'sara@tahdee.app');
 r = await omar.api('/auth/login', { method: 'POST', body: { username: 'omar', password: '123456' } });
 check('تسجيل دخول عمر', r.status === 200);
 
@@ -74,7 +74,7 @@ check('بدء التحدي', r.status === 200 && r.data.room.phase === 'study');
 r = await sara.api(`/rooms/${room.id}/messages`, { method: 'POST', body: { body: 'هلا' } });
 check('الشات مقفل وقت الدراسة', r.status === 403 && r.data.error === 'chat-locked');
 
-r = await sara.api('/dm/' + (await sara.api('/friends')).data.friends[0].id);
+r = await sara.api('/dm/' + (await sara.api('/friends')).data.friends.find((f) => f.username === 'omar').id);
 check('دردشة الأصدقاء مخفية وقت الدراسة', r.status === 403 && r.data.error === 'busy');
 
 r = await sara.api('/me');
@@ -105,6 +105,24 @@ if (roomAfter.data.room.phase === 'break') {
 }
 r = await sara.api(`/rooms/${room.id}`);
 check('التحدي خلص بعد آخر استراحة', r.status === 200 && r.data.room.state === 'finished', r.data.room?.state);
+
+// إضافة صديق عن طريق الإيميل
+r = await sara.api('/friends/request', { method: 'POST', body: { identifier: 'layan@tahdee.app' } });
+check(
+  'إضافة صديق بالإيميل',
+  r.status === 200 || (r.status === 409 && String(r.data.message).includes('أصدقاء')),
+  r.data.message || r.data.status
+);
+
+// إضافة وقت للمؤقت
+r = await sara.api('/rooms', { method: 'POST', body: { title: 'اختبار إضافة وقت', studyMinutes: 1, breakMinutes: 1, rounds: 1 } });
+const room2 = r.data.room;
+await sara.api(`/rooms/${room2.id}/start`, { method: 'POST' });
+const before = (await sara.api(`/rooms/${room2.id}`)).data.room.phaseEndsAt;
+r = await sara.api(`/rooms/${room2.id}/extend`, { method: 'POST', body: { minutes: 5 } });
+const added = r.data?.room ? Math.round((r.data.room.phaseEndsAt - before) / 1000) : 0;
+check('إضافة وقت للمرحلة', r.status === 200 && added >= 299, `+${added} ثانية`);
+await sara.api(`/rooms/${room2.id}/end`, { method: 'POST' });
 
 r = await sara.api('/auth/logout', { method: 'POST' });
 check('تسجيل الخروج', r.status === 200);

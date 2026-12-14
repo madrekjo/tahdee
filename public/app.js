@@ -22,6 +22,31 @@ const S = {
   clockOffset: 0,
 };
 
+/* ---------------- theme ---------------- */
+const THEME_KEY = 'tahdee-theme';
+function currentTheme() {
+  return document.documentElement.dataset.theme || 'dark';
+}
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    /* ignore */
+  }
+  document.querySelectorAll('[data-action="toggle-theme"]').forEach((b) => {
+    b.textContent = theme === 'dark' ? '☀️' : '🌙';
+    b.title = theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن';
+  });
+}
+applyTheme((() => {
+  try {
+    return localStorage.getItem(THEME_KEY) || 'dark';
+  } catch {
+    return 'dark';
+  }
+})());
+
 /* ---------------- helpers ---------------- */
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -140,6 +165,7 @@ function authHTML() {
   const register = S.authMode === 'register';
   return `
   <div class="auth-screen">
+    <button class="theme-fab icon-btn" data-action="toggle-theme" title="تبديل الثيم">${currentTheme() === 'dark' ? '☀️' : '🌙'}</button>
     <section class="auth-hero">
       <div class="hero-badge">⏳ منصة دراسة جماعية</div>
       <h1>تحدي <span>الدراسة</span></h1>
@@ -161,10 +187,11 @@ function authHTML() {
         <button type="button" data-auth-mode="register" class="${register ? 'active' : ''}">حساب جديد</button>
       </div>
       <form id="auth-form" class="auth-form">
-        <div class="field">
-          <label>اسم المستخدم</label>
-          <input name="username" autocomplete="username" required placeholder="مثال: abod_98" maxlength="24">
-        </div>
+        ${
+          register
+            ? `<div class="field"><label>البريد الإلكتروني</label><input type="email" name="email" autocomplete="email" required placeholder="you@example.com" maxlength="120"></div>`
+            : `<div class="field"><label>البريد الإلكتروني أو اسم المستخدم</label><input name="identifier" autocomplete="username" required placeholder="you@example.com" maxlength="120"></div>`
+        }
         ${register ? `<div class="field"><label>الاسم الظاهر</label><input name="displayName" required placeholder="شو نناديك؟" maxlength="40"></div>` : ''}
         <div class="field">
           <label>كلمة المرور</label>
@@ -172,7 +199,7 @@ function authHTML() {
         </div>
         <button class="btn primary wide" type="submit">${register ? 'أنشئ حسابي ⚡' : 'دخول ←'}</button>
       </form>
-      <p class="auth-hint">${register ? 'بعد التسجيل بتقدر تضيف أصحابك بالاسم وتعمل تحديات جماعية.' : 'ما عندك حساب؟ اضغط "حساب جديد".'}</p>
+      <p class="auth-hint">${register ? 'بعد التسجيل بينعمل لك اسم مستخدم تلقائياً من إيميلك، وبتقدر تضيف أصحابك بالإيميل.' : 'ما عندك حساب؟ اضغط "حساب جديد".'}</p>
     </section>
   </div>`;
 }
@@ -191,6 +218,7 @@ function topbarHTML() {
     <div class="topbar-user">
       ${avatarHTML(S.user.displayName)}
       <div class="user-meta"><strong>${esc(S.user.displayName)}</strong><span>@${esc(S.user.username)}</span></div>
+      <button class="icon-btn" data-action="toggle-theme" title="تبديل الثيم">${currentTheme() === 'dark' ? '☀️' : '🌙'}</button>
       <button class="icon-btn" data-action="logout" title="تسجيل خروج">⏻</button>
     </div>
   </header>`;
@@ -265,6 +293,13 @@ function homeHTML() {
             ${stepperHTML('studyMinutes', '📚 دراسة', 25, 1, 240, 'دقيقة')}
             ${stepperHTML('breakMinutes', '☕ استراحة', 5, 1, 120, 'دقيقة')}
             ${stepperHTML('rounds', '🔁 جولات', 3, 1, 20, 'جولة')}
+          </div>
+          <div class="preset-row">
+            <span class="preset-label">ضبط سريع:</span>
+            <button type="button" class="preset-chip" data-preset-pair="25,5">25 / 5</button>
+            <button type="button" class="preset-chip" data-preset-pair="45,10">45 / 10</button>
+            <button type="button" class="preset-chip" data-preset-pair="50,10">50 / 10</button>
+            <button type="button" class="preset-chip" data-preset-pair="90,20">90 / 20</button>
           </div>
           <button class="btn primary wide" type="submit">ابدأ التحدي</button>
         </form>
@@ -351,7 +386,7 @@ function friendsHTML() {
     <div class="friends-grid">
       <aside class="card side-card">
         <form id="add-friend-form" class="add-friend">
-          <input name="username" placeholder="اسم المستخدم" autocomplete="off" required>
+          <input name="identifier" placeholder="إيميل أو اسم مستخدم" autocomplete="off" required>
           <button class="btn" type="submit">إضافة</button>
         </form>
         <div id="friend-requests">${requestsHTML()}</div>
@@ -570,7 +605,23 @@ function roomHTML() {
             return `<span class="round-dot ${done ? 'done' : ''} ${current ? 'current' : ''}"></span>`;
           }).join('')}
         </div>
-        <div class="members-strip" id="members-strip">${membersHTML(r)}</div>
+        <div class="members-block">
+          <div class="members-head">
+            <span>معك بالجولة</span>
+            <span class="muted small">${r.members.filter((m) => m.online).length} من ${r.members.length} متصل</span>
+          </div>
+          <div class="members-strip" id="members-strip">${membersHTML(r)}</div>
+        </div>
+        ${
+          r.state === 'active' && isOwner
+            ? `<div class="extend-row">
+                <span class="muted small">أضف وقت للمرحلة:</span>
+                <button type="button" class="chip-btn" data-extend="5">+5 د</button>
+                <button type="button" class="chip-btn" data-extend="10">+10 د</button>
+                <button type="button" class="chip-btn" data-extend="15">+15 د</button>
+              </div>`
+            : ''
+        }
         ${
           r.state === 'finished'
             ? `<div class="summary-box"><span class="big-emoji">🏆</span><h3>خلص التحدي!</h3><p class="muted small">أنجزت ${r.roundsTotal} جولات دراسة. ارتاح شوي وعيدها وقت ما بدك.</p></div>`
@@ -593,9 +644,11 @@ function membersHTML(r) {
   return r.members
     .map(
       (m) => `
-    <span class="member-chip">
+    <span class="member-chip" title="${m.online ? 'متصل الآن' : 'غير متصل'}">
       <span class="avatar" style="background:${avatarStyle(m.displayName)}">${esc(initials(m.displayName))}<i class="online-dot ${m.online ? 'on' : ''}"></i></span>
-      ${esc(m.displayName)} ${m.isOwner ? '<span class="crown">👑</span>' : ''}
+      <span class="member-name">${esc(m.displayName)}</span>
+      ${m.isOwner ? '<span class="crown">👑</span>' : ''}
+      <span class="member-presence ${m.online ? 'on' : ''}">${m.online ? 'متصل' : 'غائب'}</span>
     </span>`
     )
     .join('');
@@ -608,7 +661,7 @@ function roomChatHTML() {
   const finished = r.state === 'finished';
   const head = `
     <div class="chat-head">
-      <div><strong>دردشة الغرفة</strong><small>${r.members.length} عضو · ${finished ? 'انتهى التحدي' : locked ? 'مقفلة وقت الدراسة' : r.state === 'lobby' ? 'غرفة الانتظار' : 'الاستراحة'}</small></div>
+      <div><strong>دردشة الغرفة</strong><small>${r.members.length} عضو · ${r.members.filter((m) => m.online).length} متصل · ${finished ? 'انتهى التحدي' : locked ? 'مقفلة وقت الدراسة' : r.state === 'lobby' ? 'غرفة الانتظار' : 'الاستراحة'}</small></div>
       <span class="chat-status ${locked || finished ? 'locked' : 'open'}">${finished ? 'انتهى' : locked ? 'مقفلة 🔒' : 'مفتوحة'}</span>
     </div>`;
 
@@ -929,6 +982,33 @@ root.addEventListener('click', async (e) => {
     return;
   }
 
+  const preset = e.target.closest('[data-preset-pair]');
+  if (preset) {
+    const [study, brk] = preset.dataset.presetPair.split(',');
+    const studyInput = document.querySelector('input[name="studyMinutes"]');
+    const breakInput = document.querySelector('input[name="breakMinutes"]');
+    if (studyInput) studyInput.value = study;
+    if (breakInput) breakInput.value = brk;
+    return;
+  }
+
+  const extendBtn = e.target.closest('[data-extend]');
+  if (extendBtn && S.room) {
+    try {
+      const data = await api(`/rooms/${S.room.id}/extend`, {
+        method: 'POST',
+        body: { minutes: Number(extendBtn.dataset.extend) },
+      });
+      S.room = data.room;
+      S.clockOffset = (data.room.serverNow || Date.now()) - Date.now();
+      renderRoomView();
+      toast(`أضفت ${extendBtn.dataset.extend} دقائق ⏱️`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    return;
+  }
+
   const roomBtn = e.target.closest('[data-room]');
   if (roomBtn) {
     openRoom(Number(roomBtn.dataset.room));
@@ -958,6 +1038,11 @@ root.addEventListener('click', async (e) => {
 
   const action = e.target.closest('[data-action]')?.dataset.action;
   if (action === 'logout') return logout();
+
+  if (action === 'toggle-theme') {
+    applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+    return;
+  }
 
   if (action === 'clear-image') {
     S.pendingImage = null;
@@ -1030,12 +1115,22 @@ root.addEventListener('submit', async (e) => {
   try {
     if (form.id === 'auth-form') {
       const mode = S.authMode;
-      const body = {
-        username: String(fd.get('username') || '').trim(),
-        password: String(fd.get('password') || ''),
-      };
-      if (mode === 'register') body.displayName = String(fd.get('displayName') || '').trim();
-      await api(`/auth/${mode}`, { method: 'POST', body });
+      const password = String(fd.get('password') || '');
+      if (mode === 'register') {
+        await api('/auth/register', {
+          method: 'POST',
+          body: {
+            email: String(fd.get('email') || '').trim(),
+            displayName: String(fd.get('displayName') || '').trim(),
+            password,
+          },
+        });
+      } else {
+        await api('/auth/login', {
+          method: 'POST',
+          body: { identifier: String(fd.get('identifier') || '').trim(), password },
+        });
+      }
       await startApp();
       toast(mode === 'register' ? 'هلا فيك! 🎉' : 'هلا رجعت 👋', 'success');
       return;
@@ -1063,8 +1158,8 @@ root.addEventListener('submit', async (e) => {
     }
 
     if (form.id === 'add-friend-form') {
-      const username = String(fd.get('username') || '').trim();
-      const data = await api('/friends/request', { method: 'POST', body: { username } });
+      const identifier = String(fd.get('identifier') || '').trim();
+      const data = await api('/friends/request', { method: 'POST', body: { identifier } });
       toast(data.status === 'accepted' ? 'صرتوا أصدقاء 🎉' : 'بعثت طلب صداقة ✉️', 'success');
       form.reset();
       await loadFriends();
