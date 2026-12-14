@@ -406,3 +406,41 @@ grant execute on function td_send_room_message(bigint, text) to authenticated;
 grant execute on function td_send_dm(uuid, text, text) to authenticated;
 grant execute on function td_is_room_member(bigint) to authenticated;
 grant execute on function td_is_busy(uuid) to authenticated;
+
+-- ---------- قائمة الجولات العامة (لكل المستخدمين) ----------
+create or replace function td_list_rooms()
+returns table (
+  id bigint,
+  code text,
+  title text,
+  owner_id uuid,
+  owner_name text,
+  study_minutes double precision,
+  break_minutes double precision,
+  rounds_total int,
+  rounds_done int,
+  state text,
+  phase text,
+  phase_ends_at bigint,
+  members jsonb,
+  created_at bigint
+)
+language sql security definer stable set search_path = public, pg_temp as $$
+  select
+    r.id, r.code, r.title, r.owner_id, coalesce(op.display_name, 'مستخدم'),
+    r.study_minutes, r.break_minutes, r.rounds_total, r.rounds_done, r.state, r.phase, r.phase_ends_at,
+    coalesce((
+      select jsonb_agg(jsonb_build_object('id', m.user_id, 'name', mp.display_name) order by m.joined_at)
+      from td_room_members m join td_profiles mp on mp.id = m.user_id
+      where m.room_id = r.id
+    ), '[]'::jsonb),
+    r.created_at
+  from td_rooms r
+  left join td_profiles op on op.id = r.owner_id
+  where r.state in ('lobby', 'active')
+  order by case when r.state = 'active' then 0 else 1 end, r.id desc
+  limit 30;
+$$;
+
+revoke execute on function td_list_rooms() from public, anon;
+grant execute on function td_list_rooms() to authenticated;

@@ -11,6 +11,7 @@ const S = {
   view: 'home',
   authMode: 'login',
   rooms: [],
+  publicRooms: [],
   friends: { friends: [], incoming: [], outgoing: [] },
   room: null,
   roomMessages: [],
@@ -225,6 +226,7 @@ function renderView() {
   if (!view) return;
   if (S.view === 'home') {
     view.innerHTML = homeHTML();
+    loadPublicRooms();
   } else if (S.view === 'friends') {
     view.innerHTML = friendsHTML();
     renderDmPanel();
@@ -309,6 +311,10 @@ function homeHTML() {
         <h3 class="card-title"><span class="emoji">👥</span> أصحابك</h3>
         <div id="friends-mini-body">${friendsMiniHTML()}</div>
       </div>
+      <div class="card rooms-card public-rooms-card">
+        <h3 class="card-title"><span class="emoji">🟢</span> جولات شغالة الآن <span class="muted small" id="public-rooms-count"></span></h3>
+        <div class="public-rooms-list" id="public-rooms-list">${publicRoomsHTML()}</div>
+      </div>
     </div>
   </section>`;
 }
@@ -335,6 +341,59 @@ function roomsListHTML() {
 function renderRoomsList() {
   const el = document.getElementById('rooms-list');
   if (el) el.innerHTML = roomsListHTML();
+}
+
+function publicPhaseLabel(r) {
+  if (r.state === 'lobby') return 'بانتظار';
+  if (r.phase === 'break') return 'استراحة';
+  if (r.phase === 'study') return 'دراسة';
+  return 'شغّال';
+}
+
+function publicRoomsHTML() {
+  const rooms = S.publicRooms || [];
+  if (!rooms.length) {
+    return `<div class="empty-mini">ما في جولات شغالة هسا.<br>ابدأ واحد وبيظهر لكل الناس.</div>`;
+  }
+  return rooms
+    .map((r) => {
+      const members = r.members || [];
+      const memberNames = members.map((m) => m.name).slice(0, 3).join('، ');
+      const more = Math.max(0, members.length - 3);
+      const mine = members.some((m) => m.id === S.user.id);
+      const label = publicPhaseLabel(r);
+      const cls = r.state === 'active' ? 'active' : 'lobby';
+      const timeLeft =
+        r.state === 'active' && r.phaseEndsAt ? ` · ${fmtTime(Math.max(0, r.phaseEndsAt - Date.now()))}` : '';
+      return `<div class="public-room">
+        <div class="public-room-main">
+          <span class="avatar sm" style="background:${avatarStyle(r.ownerName)}">${esc(initials(r.ownerName))}</span>
+          <div class="friend-meta">
+            <strong>${esc(r.title)}</strong>
+            <small>${esc(r.ownerName)}${r.ownerId === S.user.id ? ' (أنت)' : ''} · ${memberNames ? esc(memberNames) + (more ? ` +${more}` : '') : 'لا مشاركين'} · ${fmtMinutes(r.studyMinutes)}/${fmtMinutes(r.breakMinutes)} د</small>
+          </div>
+        </div>
+        <div class="public-room-side">
+          <span class="room-state ${cls}">${label}${timeLeft}</span>
+          ${mine ? `<button class="btn sm" data-room="${r.id}">افتح</button>` : `<button class="btn sm" data-public-room="${esc(r.code)}">انضم</button>`}
+        </div>
+      </div>`;
+    })
+    .join('');
+}
+
+async function loadPublicRooms() {
+  if (!S.user) return;
+  try {
+    const data = await api('/rooms/public');
+    S.publicRooms = data.rooms;
+    const el = document.getElementById('public-rooms-list');
+    if (el) el.innerHTML = publicRoomsHTML();
+    const count = document.getElementById('public-rooms-count');
+    if (count) count.textContent = data.rooms.length ? `${data.rooms.length} جولة` : '';
+  } catch {
+    /* ignore */
+  }
 }
 
 function friendsMiniHTML() {
@@ -874,6 +933,7 @@ async function loadRooms() {
   const data = await api('/rooms/mine');
   S.rooms = data.rooms;
   renderRoomsList();
+  loadPublicRooms();
 }
 
 /* ---------------- start ---------------- */
@@ -900,6 +960,7 @@ async function logout() {
     busy: null,
     view: 'home',
     rooms: [],
+    publicRooms: [],
     friends: { friends: [], incoming: [], outgoing: [] },
     room: null,
     roomMessages: [],
@@ -948,6 +1009,9 @@ function tickTimer() {
   }
 }
 setInterval(tickTimer, 250);
+setInterval(() => {
+  if (S.user && S.view === 'home') loadPublicRooms();
+}, 5000);
 
 /* ---------------- events ---------------- */
 root.addEventListener('click', async (e) => {
@@ -998,6 +1062,18 @@ root.addEventListener('click', async (e) => {
       S.clockOffset = (data.room.serverNow || Date.now()) - Date.now();
       renderRoomView();
       toast(`أضفت ${extendBtn.dataset.extend} دقائق ⏱️`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    return;
+  }
+
+  const publicJoin = e.target.closest('[data-public-room]');
+  if (publicJoin) {
+    try {
+      const data = await api('/rooms/join', { method: 'POST', body: { code: publicJoin.dataset.publicRoom } });
+      await loadRooms();
+      await openRoom(data.room.id);
     } catch (err) {
       toast(err.message, 'error');
     }

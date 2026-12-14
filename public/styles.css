@@ -522,6 +522,29 @@ a { color: var(--brand); }
 .join-hint { color: var(--muted); font-size: 0.82rem; line-height: 1.8; margin: 14px 0 0; }
 
 .room-list { display: flex; flex-direction: column; gap: 10px; max-height: 310px; overflow-y: auto; padding-inline-end: 4px; }
+
+/* الجولات العامة */
+.public-rooms-card { grid-column: 1 / -1; }
+.public-rooms-list { display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding-inline-end: 4px; }
+.public-room {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-soft);
+  transition: 0.16s;
+}
+.public-room:hover { border-color: color-mix(in srgb, var(--brand) 35%, transparent); }
+.public-room-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.public-room-side { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.public-room .room-state { white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .public-room { flex-direction: column; align-items: stretch; }
+  .public-room-side { justify-content: space-between; }
+}
 .room-item {
   text-align: start;
   width: 100%;

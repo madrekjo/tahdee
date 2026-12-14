@@ -460,6 +460,30 @@ async function api(path, { method = 'GET', body } = {}) {
     return { rooms };
   }
 
+  if (clean === '/rooms/public' && method === 'GET') {
+    await requireMe();
+    const { data, error } = await sb.rpc('td_list_rooms');
+    if (error) throw mapRpcError(error);
+    return {
+      rooms: (data || []).map((r) => ({
+        id: Number(r.id),
+        code: r.code,
+        title: r.title,
+        ownerId: r.owner_id,
+        ownerName: r.owner_name,
+        studyMinutes: Number(r.study_minutes),
+        breakMinutes: Number(r.break_minutes),
+        roundsTotal: r.rounds_total,
+        roundsDone: r.rounds_done,
+        state: r.state,
+        phase: r.phase,
+        phaseEndsAt: r.phase_ends_at ? Number(r.phase_ends_at) : null,
+        members: Array.isArray(r.members) ? r.members : [],
+        createdAt: Number(r.created_at),
+      })),
+    };
+  }
+
   const roomPath = clean.match(/^\/rooms\/(\d+)$/);
   if (roomPath && method === 'GET') {
     await requireMe();
