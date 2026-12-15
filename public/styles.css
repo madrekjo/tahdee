@@ -585,6 +585,7 @@ a { color: var(--brand); }
 
 /* ============ FRIENDS ============ */
 .friends-grid { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: stretch; min-height: 560px; }
+.friends-grid.single { grid-template-columns: minmax(0, 720px); justify-content: center; min-height: auto; }
 .side-card { padding: 20px; display: flex; flex-direction: column; gap: 18px; }
 .add-friend { display: flex; gap: 8px; }
 .add-friend input {

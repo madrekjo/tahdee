@@ -241,7 +241,6 @@ function renderView() {
     view.innerHTML = homeHTML();
   } else if (S.view === 'friends') {
     view.innerHTML = friendsHTML();
-    renderDmPanel();
   } else if (S.view === 'room') {
     view.innerHTML = roomHTML();
     paintRoomMessages();
@@ -383,7 +382,7 @@ function friendsHTML() {
         <p class="muted">أضف أصحابك وابعت رسائل وصور — الدردشة بتختفي وقت الدراسة.</p>
       </div>
     </div>
-    <div class="friends-grid">
+    <div class="friends-grid single">
       <aside class="card side-card">
         <form id="add-friend-form" class="add-friend">
           <input name="identifier" placeholder="إيميل أو اسم مستخدم" autocomplete="off" required>
@@ -393,7 +392,6 @@ function friendsHTML() {
         <div class="side-title">أصدقاؤك <span>${S.friends.friends.length}</span></div>
         <div id="friends-list" class="friends-list">${friendsListHTML()}</div>
       </aside>
-      <section class="card dm-card" id="dm-panel"></section>
     </div>
   </section>`;
 }
@@ -430,11 +428,10 @@ function friendsListHTML() {
   return S.friends.friends
     .map(
       (f) => `
-    <button class="friend-item ${S.dmFriend?.id === f.id ? 'active' : ''}" data-friend="${f.id}">
+    <div class="friend-item">
       <span class="avatar sm" style="background:${avatarStyle(f.displayName)}">${esc(initials(f.displayName))}<i class="online-dot ${f.online ? 'on' : ''}"></i></span>
-      <span class="friend-meta"><strong>${esc(f.displayName)}</strong><small>${esc(friendPreview(f))}</small></span>
-      ${f.unread ? `<span class="unread">${f.unread}</span>` : ''}
-    </button>`
+      <span class="friend-meta"><strong>${esc(f.displayName)}</strong><small>@${esc(f.username)} · ${f.online ? 'متصل الآن' : 'غير متصل'}</small></span>
+    </div>`
     )
     .join('');
 }
@@ -1012,12 +1009,6 @@ root.addEventListener('click', async (e) => {
   const roomBtn = e.target.closest('[data-room]');
   if (roomBtn) {
     openRoom(Number(roomBtn.dataset.room));
-    return;
-  }
-
-  const friendBtn = e.target.closest('[data-friend]');
-  if (friendBtn) {
-    openDm(Number(friendBtn.dataset.friend));
     return;
   }
 

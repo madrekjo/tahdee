@@ -448,6 +448,18 @@ async function api(path, { method = 'GET', body } = {}) {
 
   if (clean === '/rooms/mine' && method === 'GET') {
     await requireMe();
+    const { data: due } = await sb
+      .from('td_rooms')
+      .select('id')
+      .eq('state', 'active')
+      .lte('phase_ends_at', Date.now());
+    for (const r of due || []) {
+      try {
+        await sb.rpc('td_sync_room', { p_room: r.id });
+      } catch {
+        /* ignore */
+      }
+    }
     const { data: rows, error } = await sb
       .from('td_rooms')
       .select('*')
@@ -488,6 +500,11 @@ async function api(path, { method = 'GET', body } = {}) {
   if (roomPath && method === 'GET') {
     await requireMe();
     const id = Number(roomPath[1]);
+    try {
+      await sb.rpc('td_sync_room', { p_room: id });
+    } catch {
+      /* ignore */
+    }
     const room = await roomDTO(id);
     if (!room) throw appError(404, 'room_not_found', 'الغرفة غير موجودة');
     return { room, busy: await busyInfo((await requireMe()).id) };
